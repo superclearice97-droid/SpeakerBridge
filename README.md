@@ -2,7 +2,7 @@
 
 Make Wi-Fi speakers from different brands (Sony, Vizio, Google Nest and others) play together, using only their built-in Wi-Fi. No adapters, no cloud, no subscription.
 
-**Current version: 0.5.** It finds the speakers on your network and streams your phone's audio (Android) or your computer's audio (Linux) to several of them at once, over Google Cast or DLNA, kept in step with per-speaker sync delays and automatic drift correction. AirPlay isn't supported yet.
+**Current version: 0.5.** It finds the speakers on your network and streams your phone's audio (Android), your music files (iPhone, new) or your computer's audio (Linux) to several of them at once, over Google Cast or DLNA, kept in step with per-speaker sync delays and automatic drift correction. AirPlay isn't supported yet.
 
 **Test sound (Android):** tap a speaker, then **Play Test Sound**. The phone plays a short chime on it over Google Cast or DLNA (AirPlay not yet). On a Google Home speaker group, every member plays the chime together, in sync. Once you hear it, tap **I Heard It Play!** to mark the speaker Verified. To hear several speakers at once, tick them under **Play Together** on the main screen: SpeakerBridge loads the chime on each one, then starts them all at the same moment. Different brands can still land a fraction of a second apart (each buffers differently); a Google Home group remains the tightest sync for Cast speakers. The chime is generated on the phone and served only on your Wi-Fi; nothing leaves your network.
 
@@ -102,6 +102,23 @@ Requirements: Android 8.0+ (minSdk 26), built against SDK 35. The compatibility 
 
 The Android design is dark and editorial: a hairline-grid header, tall condensed serif headlines, monospace captions, one red accent, and a perspective "floor" where every speaker found appears as a colour tile you can tap. Fonts (Inter, Lora, DejaVu Sans Mono) are bundled; see `android/FONTS.md`.
 
+### iPhone (new)
+
+The iPhone app plays **music files you own** on several Cast and DLNA speakers at once, kept in step the same way as on Android: per-speaker delays, the microphone line-up, sync clicks, a test sound, automatic drift correction, the same speaker-by-speaker route trying and **Copy report**. iOS 16 or later.
+
+What it can't do, because iOS doesn't allow it:
+
+- **Apple Music, Spotify and other apps' sound.** iPhone apps can't capture what other apps play, and Apple Music songs are copy-protected. Add your own MP3, AAC/M4A, WAV, FLAC or AIFF files with **Add music…** (from the Files app, iCloud Drive and so on), or copy them into *On My iPhone → SpeakerBridge* in Files. A protected file is reported, not played.
+- **AirPlay-only speakers.** Not yet, the same as the other apps. (iPhone's own AirPlay can still play to them, just not in step with the Cast/DLNA ones.)
+- **Playing in the background.** iPhone pauses apps you leave, so keep SpeakerBridge open; it keeps the screen on while playing.
+
+The first time you scan, iPhone asks to let SpeakerBridge find devices on your local network. Say **Allow**, or no speakers can be found (change it later in *Settings → Privacy & Security → Local Network*).
+
+**Installing it.** iPhones only install apps signed through Apple. GitHub builds the app on a Mac in the cloud on every push (`.github/workflows/ios.yml`), so you don't need a Mac, but the build it publishes (`SpeakerBridge-…-unsigned.ipa` under **Actions**, and on **Releases** as `ios-build-N` for each build of `main`) isn't signed yet. Two ways to sign it:
+
+1. **Apple Developer Program** (USD 99 a year). The workflow can then sign every build and send it to **TestFlight**, so it installs and updates like any App Store app. That needs an App Store Connect API key saved as GitHub repository secrets; ask and the workflow will be set up for it. This is also the route to the App Store later.
+2. **A free Apple ID with a sideloading tool** that signs the `.ipa` on your computer (Windows works) and installs it over USB or Wi-Fi. Apple's free signing lasts 7 days, so it has to be re-signed weekly, and allows only a few such apps at once. Use only a tool you trust with your Apple ID, and read its terms.
+
 ---
 
 ## Privacy
@@ -113,8 +130,9 @@ SpeakerBridge has no account, no cloud service and no analytics. Everything it d
 - **Saved on this computer**, in `~/.config/speakerbridge/`: `verified.json` (speakers you marked as working), `delays.json` (sync delays) and `routes.json` (the form of stream each DLNA speaker played, to try first next time). Delete them any time.
 - **Saved on the phone**, in the app's own storage: speakers you marked as working, each speaker's sync delay, and the way of reaching it that worked (or that you picked). Clearing the app's storage or uninstalling deletes them.
 - **Android streaming** captures only the sound other apps play (Android's audio playback capture, which asks for your consent each time), keeps it in memory just long enough to send it to the speakers you picked on your Wi-Fi, and never saves or uploads it. Android requires the audio recording permission for this; streaming doesn't use the microphone.
-- **Microphone (Linux and Android):** used only when you start the microphone line-up, and only after you agree each time. The recording is kept in memory just long enough to time the clicks, cleared after each speaker, and never saved or sent anywhere.
-- **Copy report (Android)** puts a text summary of recent streams on your clipboard: speaker names, models, local addresses and how each answered. Nothing is sent; you decide whether to share it.
+- **Microphone (Linux, Android and iPhone):** used only when you start the microphone line-up, and only after you agree each time. The recording is kept in memory just long enough to time the clicks, cleared after each speaker, and never saved or sent anywhere.
+- **iPhone:** songs you add are copied into the app's own folder (visible in Files under *On My iPhone → SpeakerBridge*; delete them there or swipe a song away in the app). They're read only to play them to the speakers you pick, on your Wi-Fi. The local network permission is used only to find speakers and stream to them. Delays, verified speakers and routes are kept in the app's storage; deleting the app deletes them all.
+- **Copy report (Android, iPhone)** puts a text summary of recent streams on your clipboard: speaker names, models, local addresses and how each answered. Nothing is sent; you decide whether to share it.
 
 ## What the statuses mean
 
@@ -156,6 +174,7 @@ The scanner flags this when it sees a non-Google speaker with Cast ("can join a 
 | 0.3 | Multiple targets at once, saved groups, per-speaker volume | Linux: Cast + DLNA speakers at once done; saved groups and volume next |
 | 0.4 | Sync engine: delay calibration for DLNA / mixed targets, drift monitoring | Linux: done (sync delay by ear or microphone, drift correction) |
 | 0.5 | Android as an audio source (AudioPlaybackCapture, with your consent) | Done: Cast + DLNA (each speaker reached the way it plays), sync delay by ear or microphone, drift correction |
+| 0.5 (iPhone) | Your own music files to Cast + DLNA speakers together | Built and tested against fake speakers; needs signing to install (see iPhone above) |
 | 0.6 | Sony / Vizio control APIs for volume and input, more DLNA devices | |
 | 1.0 | Stable release, APK + Linux package, docs | |
 
@@ -165,6 +184,8 @@ The scanner flags this when it sees a non-Google speaker with Cast ("can join a 
 
 ```
 android/                 Kotlin + Jetpack Compose app (discovery, compat, UI)
+ios/SpeakerBridgeCore/   Swift package: the iPhone app's engine (discovery, Cast, DLNA, stream server, sync, mic timing)
+ios/SpeakerBridge/       SwiftUI app (Bonjour, microphone, music files, screens); ios/project.yml makes the Xcode project (XcodeGen)
 linux/speakerbridge/     Python package: mdns.py, ssdp.py, scanner.py, compat.py, cli.py, gui.py, cast.py, dlna.py, stream.py, drift.py, mic.py
 shared/compatibility/    compatibility.json, the protocol and brand database both apps use
 shared/device-model/     JSON schema for exported devices
@@ -176,6 +197,7 @@ tests/                   Linux unit + loopback tests (python3 -m unittest discov
 
 - **mDNS / DNS-SD:** sends one-shot queries for Cast, AirPlay, RAOP, Spotify Connect, Vizio and Sonos service types from a random port. Speakers reply directly, so SpeakerBridge never conflicts with Avahi or Android's own mDNS service.
 - **SSDP / UPnP:** M-SEARCH for all devices and media renderers, then reads each device's description (LAN addresses only) to get brand, model and services, including Sony's ScalarWebAPI.
+- **iPhone:** iOS lets an app send multicast only with a special Apple permission, so instead of one SSDP M-SEARCH to the group, the iPhone sends it directly to each address on its own Wi-Fi subnet (the 253 others in a /24). It's covered by the local network permission and takes a few seconds.
 - Results are merged per IP address. Cast groups are kept separate even though one member hosts them.
 
 ## Testing
@@ -184,4 +206,5 @@ tests/                   Linux unit + loopback tests (python3 -m unittest discov
 python3 -m unittest discover -s tests     # Linux: wire format, loopback mDNS/SSDP, classification, Cast + DLNA streaming, sync
 cd android && ./gradlew test               # Android: wire formats, stream server, sync, mic timing, and whole sessions
                                            # against fake Cast / DLNA speakers (picky TVs, drift, mixed brands)
+cd ios/SpeakerBridgeCore && swift test     # iPhone engine, same coverage (runs on Linux or macOS); CI also builds the app
 ```
