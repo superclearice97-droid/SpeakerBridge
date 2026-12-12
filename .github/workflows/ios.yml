@@ -24,6 +24,7 @@ jobs:
 
       - name: Core tests
         working-directory: ios/SpeakerBridgeCore
+        shell: bash
         run: |
           set -o pipefail
           swift test 2>&1 | tee test.log | grep -E "error:|Test Case .*failed|Executed [0-9]+ tests" | tail -40
