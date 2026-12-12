@@ -33,7 +33,8 @@ final class WireTests: XCTestCase {
         XCTAssertEqual(String(decoding: h[0..<4], as: UTF8.self), "RIFF")
         XCTAssertEqual(Array(h[4..<8]), [0xff, 0xff, 0xff, 0xff])
         XCTAssertEqual(h[22], 2)                                       // channels
-        XCTAssertEqual(UInt32(h[24]) | UInt32(h[25]) << 8 | UInt32(h[26]) << 16, 48000)
+        let rate = UInt32(h[24]) | (UInt32(h[25]) << 8) | (UInt32(h[26]) << 16)
+        XCTAssertEqual(rate, 48000)
     }
 
     func testFadesAndLoudness() {
@@ -65,19 +66,19 @@ let lgDescription = """
     """
 
 final class DlnaTextTests: XCTestCase {
-    let description = lgDescription
+    let xml = lgDescription   // not "description": on Apple platforms that's every object's own
 
     func testFindsServicesAndResolvesAgainstUrlBase() {
-        let av = Dlna.service(description, location: "http://192.168.1.30:1234/desc.xml", kind: "AVTransport")
+        let av = Dlna.service(xml, location: "http://192.168.1.30:1234/desc.xml", kind: "AVTransport")
         XCTAssertEqual(av?.type, "urn:schemas-upnp-org:service:AVTransport:1")
         XCTAssertEqual(av?.control.absoluteString, "http://192.168.1.30:1234/upnp/av")
-        XCTAssertEqual(Dlna.service(description, location: "http://192.168.1.30:1234/", kind: "ConnectionManager")?.control.absoluteString,
+        XCTAssertEqual(Dlna.service(xml, location: "http://192.168.1.30:1234/", kind: "ConnectionManager")?.control.absoluteString,
                        "http://192.168.1.30:1234/upnp/cm")
         XCTAssertNil(Dlna.service("<root><device/></root>", location: "http://192.168.1.30/", kind: "AVTransport"))
     }
 
     func testDescriptionDetails() {
-        let d = Ssdp.parseDescription(description)
+        let d = Ssdp.parseDescription(xml)
         XCTAssertEqual(d.friendlyName, "[LG] webOS TV UA7000")
         XCTAssertEqual(d.manufacturer, "LG Electronics")
         XCTAssertEqual(d.udn, "uuid:abc")
@@ -183,7 +184,11 @@ func numbered(_ k: Int) -> Data {
 
 func frames(_ d: Data) -> [UInt32] {
     let a = [UInt8](d)
-    return stride(from: 0, to: a.count - 3, by: 4).map { UInt32(a[$0]) | UInt32(a[$0 + 1]) << 8 | UInt32(a[$0 + 2]) << 16 | UInt32(a[$0 + 3]) << 24 }
+    return stride(from: 0, to: a.count - 3, by: 4).map { i -> UInt32 in
+        let b0 = UInt32(a[i]), b1 = UInt32(a[i + 1]) << 8
+        let b2 = UInt32(a[i + 2]) << 16, b3 = UInt32(a[i + 3]) << 24
+        return b0 | b1 | b2 | b3
+    }
 }
 
 func longestSilence(_ v: [UInt32]) -> Int {
