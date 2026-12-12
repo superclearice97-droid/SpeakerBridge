@@ -27,6 +27,7 @@ final class FakePlayer: @unchecked Sendable {
     private var _heard: [Double] = []
     private var _tStart = Double.nan
     private var _contentType = "", _contentLength = ""
+    private var arrivals: [Double] = []
     private var fd: Int32 = -1
     private let ready = DispatchSemaphore(value: 0)
 
@@ -37,6 +38,14 @@ final class FakePlayer: @unchecked Sendable {
     var playing: Bool { !tStart.isNaN }
     var contentType: String { lock.lock(); defer { lock.unlock() }; return _contentType }
     var contentLength: String { lock.lock(); defer { lock.unlock() }; return _contentLength }
+    /// How much later the first chunk arrived than the steady flow after it implies (a stall
+    /// just as it started), in ms.
+    var startStallMs: Int {
+        lock.lock(); defer { lock.unlock() }
+        guard let first = arrivals.first else { return -1 }
+        let steady = arrivals.indices.map { arrivals[$0] - Double($0) * 0.02 }.min()!
+        return Int(((first - steady) * 1000).rounded())
+    }
 
     /// Starts fetching and "playing" `url`; returns once audio is arriving (like a speaker reporting PLAYING).
     @discardableResult func start(_ url: String) -> Bool {
@@ -64,6 +73,7 @@ final class FakePlayer: @unchecked Sendable {
         var pos = 0, quiet = 1 << 40
         while let b = Net.readExact(c, Pcm.chunk) {
             if tStart.isNaN { lock.lock(); _tStart = Clock.now + buffer; lock.unlock(); ready.signal() }
+            if arrivals.count < 100 { lock.lock(); arrivals.append(Clock.now); lock.unlock() }
             let a = [UInt8](b)
             if let i = a.firstIndex(where: { $0 != 0 }) {
                 if quiet + i >= 100 * Pcm.bytesPerMs {

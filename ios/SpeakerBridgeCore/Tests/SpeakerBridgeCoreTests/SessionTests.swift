@@ -222,7 +222,8 @@ final class SessionTests: XCTestCase {
         XCTAssertTrue(said("Fake Nest: Streaming.") && said("Fake TV: Streaming over DLNA."), "\(allLines())")
         let pairs = nest.heard.flatMap { a in tvPlayer.heard.filter { abs(a - $0) < 0.5 }.map { (a, $0) } }
         XCTAssertGreaterThanOrEqual(pairs.count, 2, "\(nest.heard) \(tvPlayer.heard)")
-        for (a, b) in pairs { XCTAssertLessThan(abs(a - b), 0.03) }   // undelayed they'd be 700 ms apart
+        let why = "tv - nest \(pairs.map { Int((($0.1 - $0.0) * 1000).rounded()) }) ms; start stalls: nest \(nest.startStallMs) ms, tv \(tvPlayer.startStallMs) ms"
+        for (a, b) in pairs { XCTAssertLessThan(abs(a - b), 0.03, why) }   // undelayed they'd be 700 ms apart
         XCTAssertTrue(c.events.contains("STOP"))
         XCTAssertTrue(report.contains("1. Fake Nest") && report.contains("delay 700 ms") && report.contains("2. Fake TV"), report)
         XCTAssertTrue(report.contains("Fake TV asked GET L16") && report.contains("Fake Nest asked GET WAV"), report)
@@ -305,7 +306,8 @@ final class SessionTests: XCTestCase {
             say: { [weak self] l in self?.lock.lock(); self?.lines.append(l); self?.lock.unlock() })
         XCTAssertEqual(problems, [], "\(allLines())")
         XCTAssertEqual(delays["dlna:Fake TV"], 0)                                    // the slowest stays at 0
-        XCTAssertEqual(Double(delays["cast:Fake Nest"] ?? -1), 700, accuracy: 25)    // 1.0 s vs 0.3 s of buffering
+        XCTAssertEqual(Double(delays["cast:Fake Nest"] ?? -1), 700, accuracy: 25,
+                       "start stalls: nest \(nest.startStallMs) ms, tv \(tvPlayer.startStallMs) ms")   // 1.0 s vs 0.3 s of buffering
         XCTAssertEqual(room.cleared, 2)                                              // cleared after each speaker
         XCTAssertTrue(room.closed)
     }
