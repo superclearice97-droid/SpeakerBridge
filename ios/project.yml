@@ -1,0 +1,47 @@
+# The iPhone app's Xcode project, generated with XcodeGen (`xcodegen generate` in this folder),
+# so no hand-edited .xcodeproj lives in the repository. GitHub's build does this automatically.
+name: SpeakerBridge
+options:
+  bundleIdPrefix: com.speakerbridge
+  deploymentTarget:
+    iOS: "16.0"
+packages:
+  SpeakerBridgeCore:
+    path: SpeakerBridgeCore
+targets:
+  SpeakerBridge:
+    type: application
+    platform: iOS
+    sources:
+      - path: SpeakerBridge
+      - path: ../shared/compatibility/compatibility.json
+        buildPhase: resources
+    dependencies:
+      - package: SpeakerBridgeCore
+    scheme: {}
+    info:
+      path: SpeakerBridge/Info.plist
+      properties:
+        CFBundleDisplayName: SpeakerBridge
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        # Finding and talking to speakers on your Wi-Fi.
+        NSLocalNetworkUsageDescription: "SpeakerBridge finds the speakers on your Wi-Fi and sends your music to the ones you pick. Nothing leaves your home network."
+        NSBonjourServices: [_googlecast._tcp, _airplay._tcp, _raop._tcp, _spotify-connect._tcp, _viziocast._tcp, _sonos._tcp]
+        # Only for "Line up with microphone", after the user agrees each time.
+        NSMicrophoneUsageDescription: "Only for lining your speakers up: SpeakerBridge listens to their clicks for a few seconds each. Nothing is recorded to storage or sent anywhere."
+        # Music you add appears in the Files app under On My iPhone › SpeakerBridge.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        # Only the system's own TLS (for Google Cast) is used, which is exempt.
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.speakerbridge.app
+        MARKETING_VERSION: "0.5"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic

@@ -1,0 +1,65 @@
+# Builds and tests the iPhone app on GitHub's Macs (an iPhone app can only be built on a Mac).
+# On every push it runs the core tests and builds the app; on main it also publishes an
+# unsigned .ipa on the Releases page. An unsigned app can't be installed as it is: it has to be
+# signed with your Apple ID first (see README, "iPhone").
+name: iPhone app
+
+on:
+  push:
+    paths: ["ios/**", "shared/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Core tests
+        working-directory: ios/SpeakerBridgeCore
+        run: swift test 2>&1 | tail -40
+
+      - name: Generate the Xcode project
+        working-directory: ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build for the iPhone simulator
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -project SpeakerBridge.xcodeproj -scheme SpeakerBridge -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build 2>&1 \
+            | tee build.log | grep -E "error:|warning: .*SpeakerBridge/|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" build.log || { grep -E "error:" build.log | head -40 | while IFS= read -r l; do echo "::error::${l:0:400}"; done; exit 1; }
+
+      - name: Build the unsigned app for iPhones
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -project SpeakerBridge.xcodeproj -scheme SpeakerBridge -sdk iphoneos -configuration Release \
+            CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CONFIGURATION_BUILD_DIR="$PWD/build" build 2>&1 | tail -5
+          mkdir -p Payload && cp -R build/SpeakerBridge.app Payload/
+          zip -qr "SpeakerBridge-0.5-build${{ github.run_number }}-unsigned.ipa" Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SpeakerBridge-ipa
+          path: ios/SpeakerBridge-*.ipa
+
+      - name: Publish as a release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ios-build-${{ github.run_number }}
+          name: SpeakerBridge for iPhone 0.5 (build ${{ github.run_number }}, unsigned)
+          body: |
+            The iPhone app, unsigned. iPhones only install apps signed for them, so this file has to be
+            signed with your Apple ID before it installs: see "iPhone" in the README.
+          prerelease: true
+          files: ios/SpeakerBridge-*.ipa
