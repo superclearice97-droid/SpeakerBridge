@@ -268,6 +268,14 @@ final class SessionTests: XCTestCase {
         XCTAssertTrue(allLines().contains { $0.contains("Nudged +") && $0.contains("fast") }, "\(allLines())")
     }
 
+    func testDriftIsCorrectedOnACastSpeakerWhoseRepliesAreSometimesHeldUp() throws {
+        fasterDrift()
+        let fast = FakePlayer(ppm: 20000)
+        let c = FakeCast(player: fast, slowReplies: true)
+        try clicks([c.device()], links: links(casts: ["Fake Nest": c]), seconds: 9)
+        XCTAssertEqual(interval(fast), 1.0, accuracy: 0.006)   // a late reply taken as current would over-correct
+    }
+
     func testDriftIsCorrectedOnALiveDlnaSpeaker() throws {
         fasterDrift()
         let slow = FakePlayer(ppm: -20000)

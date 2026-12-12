@@ -206,7 +206,7 @@ public final class StreamSession: @unchecked Sendable {
         let monitor = DriftMonitor(timeline: { [weak self] in self?.server.timeline(i) }, say: { say($0); note($0) })
         try CastSession(transport: transport).stream(
             url: server.url(i, .wav), contentType: Variant.wav.contentType, title: Self.title, say: say, stopped: stopped,
-            onPlaying: { self.onPlaying(i) }, onPosition: { monitor.sample(Clock.now, $0) }, log: note)
+            onPlaying: { self.onPlaying(i) }, onPosition: { monitor.sample($1, $0) }, log: note)
     }
 
     private func playDlna(_ i: Int, _ d: Device, _ r: RendererControl, _ v: Variant,

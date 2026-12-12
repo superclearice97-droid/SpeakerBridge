@@ -160,12 +160,14 @@ final class FakeRenderer: RendererControl, @unchecked Sendable {
 }
 
 /// A Cast receiver (in memory, standing in for the TLS connection). `loadState` "PAUSED" makes it
-/// load a stream paused, as some TVs do; it then plays only when told to, or never.
+/// load a stream paused, as some TVs do; it then plays only when told to, or never. `slowReplies`
+/// holds every third position report up for 100 ms after it was taken, like Wi-Fi power saving.
 final class FakeCast: CastTransport, @unchecked Sendable {
     let player: FakePlayer
     let loadState: String
     let playsOnPlay: Bool
     let refusesLaunch: Bool
+    let slowReplies: Bool
     let lock = NSCondition()
     var events: [String] = []
     var load: [String: Any]?
@@ -173,9 +175,12 @@ final class FakeCast: CastTransport, @unchecked Sendable {
     private var inbox: [CastWire.Message] = []
     private var url = ""
     private var closed = false
+    private var statusCount = 0
 
-    init(player: FakePlayer = FakePlayer(), loadState: String = "PLAYING", playsOnPlay: Bool = true, refusesLaunch: Bool = false) {
+    init(player: FakePlayer = FakePlayer(), loadState: String = "PLAYING", playsOnPlay: Bool = true, refusesLaunch: Bool = false,
+         slowReplies: Bool = false) {
         self.player = player; self.loadState = loadState; self.playsOnPlay = playsOnPlay; self.refusesLaunch = refusesLaunch
+        self.slowReplies = slowReplies
     }
 
     func device(_ name: String = "Fake Nest", key: String? = nil) -> Device {
@@ -224,6 +229,8 @@ final class FakeCast: CastTransport, @unchecked Sendable {
             }
         case "GET_STATUS":
             if player.playing { reply("web-1", CastWire.nsMedia, media("PLAYING")) }
+            statusCount += 1
+            if slowReplies && statusCount % 3 == 0 { lock.unlock(); Thread.sleep(forTimeInterval: 0.1); lock.lock() }
         case "STOP":
             player.stop()
         default: break

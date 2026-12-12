@@ -14,6 +14,9 @@ public protocol CastTransport: AnyObject {
 public final class CastSession {
     public nonisolated(unsafe) static var playTimeout = 15.0   // after loading, how long it gets to start playing
     public nonisolated(unsafe) static var pollInterval = 2.0   // how often a playing speaker is asked how far it got
+    /// A position that took longer than this to come back is ignored: when in that time it was
+    /// true isn't known closely enough (Wi-Fi power saving, or the phone busy, can hold a reply up).
+    public nonisolated(unsafe) static var maxReplyS = 0.05
 
     private let t: CastTransport
     private var requestId = 1
@@ -82,9 +85,11 @@ public final class CastSession {
     /// Blocking: plays an endless live stream until `stopped()`, then closes the speaker's player.
     /// Throws NeverPlayed if the speaker never got as far as playing (so another route can be
     /// tried), or another error if it stopped later. `onPosition` gets how many seconds it says it
-    /// has played, every couple of seconds, for drift correction.
+    /// has played and when that was true (halfway between asking and the answer), every couple of
+    /// seconds, for drift correction.
     public func stream(url: String, contentType: String, title: String, say: (String) -> Void, stopped: () -> Bool,
-                       onPlaying: () -> Void = {}, onPosition: (Double) -> Void = { _ in }, log: (String) -> Void = { _ in }) throws {
+                       onPlaying: () -> Void = {}, onPosition: (_ seconds: Double, _ at: Double) -> Void = { _, _ in },
+                       log: (String) -> Void = { _ in }) throws {
         var playing = false
         defer { stopAndClose() }
         do {
@@ -95,6 +100,7 @@ public final class CastSession {
             try send(transportId, CastWire.nsMedia, ["type": "LOAD", "requestId": nextId(), "media": media, "autoplay": true])
             var mediaSessionId = 0
             var state = ""
+            var asked: Double?   // when the position was last asked for, until it's answered
             func status(_ p: [String: Any]) throws -> Bool {
                 switch p["type"] as? String {
                 case "LOAD_FAILED", "LOAD_CANCELLED", "INVALID_REQUEST":
@@ -109,7 +115,11 @@ public final class CastSession {
                     if state == "IDLE" && st["idleReason"] as? String == "ERROR" {
                         throw DlnaError("the speaker couldn't play the stream (it may not support this kind of audio)")
                     }
-                    if state == "PLAYING", let ct = st["currentTime"] as? Double { onPosition(ct) }
+                    if state == "PLAYING", let ct = st["currentTime"] as? Double, let t0 = asked {
+                        asked = nil
+                        let t1 = Clock.now
+                        if t1 - t0 <= Self.maxReplyS { onPosition(ct, (t0 + t1) / 2) }
+                    }
                     return true
                 default: return false
                 }
@@ -140,7 +150,9 @@ public final class CastSession {
             var nextPoll = 0.0
             while !stopped() {
                 if Clock.now >= nextPoll {
+                    let t0 = Clock.now
                     try send(transportId, CastWire.nsMedia, ["type": "GET_STATUS", "requestId": nextId(), "mediaSessionId": mediaSessionId])
+                    asked = t0
                     nextPoll = Clock.now + Self.pollInterval
                 }
                 let was = state
