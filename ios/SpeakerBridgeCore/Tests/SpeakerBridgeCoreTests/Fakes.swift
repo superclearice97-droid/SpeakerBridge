@@ -24,28 +24,25 @@ final class FakePlayer: @unchecked Sendable {
     let buffer: Double
     let rate: Double
     let lock = NSLock()
-    private var _heard: [Double] = []
-    private var _tStart = Double.nan
+    private var clicks: [Int] = []          // byte positions of the clicks in the stream
+    private var _tStart = Double.nan, arriving = false
     private var _contentType = "", _contentLength = ""
-    private var arrivals: [Double] = []
     private var fd: Int32 = -1
     private let ready = DispatchSemaphore(value: 0)
 
     init(buffer: Double = 0.3, ppm: Double = 0) { self.buffer = buffer; rate = 1 + ppm * 1e-6 }
 
-    var heard: [Double] { lock.lock(); defer { lock.unlock() }; return _heard }
+    /// When each click is heard: a speaker plays the stream steadily from `tStart` by its own clock.
+    var heard: [Double] {
+        lock.lock(); defer { lock.unlock() }
+        return _tStart.isNaN ? [] : clicks.map { _tStart + Double($0) / (Double(Pcm.bytesPerSecond) * rate) }
+    }
+    /// When it started playing: like a real speaker, once it has `buffer` seconds of audio, so a
+    /// first chunk that arrives late (and the rest catching up) doesn't move it.
     var tStart: Double { lock.lock(); defer { lock.unlock() }; return _tStart }
-    var playing: Bool { !tStart.isNaN }
+    var playing: Bool { lock.lock(); defer { lock.unlock() }; return arriving }
     var contentType: String { lock.lock(); defer { lock.unlock() }; return _contentType }
     var contentLength: String { lock.lock(); defer { lock.unlock() }; return _contentLength }
-    /// How much later the first chunk arrived than the steady flow after it implies (a stall
-    /// just as it started), in ms.
-    var startStallMs: Int {
-        lock.lock(); defer { lock.unlock() }
-        guard let first = arrivals.first else { return -1 }
-        let steady = arrivals.indices.map { arrivals[$0] - Double($0) * 0.02 }.min()!
-        return Int(((first - steady) * 1000).rounded())
-    }
 
     /// Starts fetching and "playing" `url`; returns once audio is arriving (like a speaker reporting PLAYING).
     @discardableResult func start(_ url: String) -> Bool {
@@ -71,14 +68,14 @@ final class FakePlayer: @unchecked Sendable {
         lock.lock(); _contentType = header("Content-Type"); _contentLength = header("Content-Length"); lock.unlock()
         if contentType.hasPrefix("audio/wav") { _ = Net.readExact(c, 44) }
         var pos = 0, quiet = 1 << 40
+        let full = Int(buffer * Double(Pcm.bytesPerSecond))
         while let b = Net.readExact(c, Pcm.chunk) {
-            if tStart.isNaN { lock.lock(); _tStart = Clock.now + buffer; lock.unlock(); ready.signal() }
-            if arrivals.count < 100 { lock.lock(); arrivals.append(Clock.now); lock.unlock() }
+            if pos == 0 { lock.lock(); arriving = true; lock.unlock(); ready.signal() }
+            if pos <= full && pos + b.count > full { lock.lock(); _tStart = Clock.now; lock.unlock() }
             let a = [UInt8](b)
             if let i = a.firstIndex(where: { $0 != 0 }) {
                 if quiet + i >= 100 * Pcm.bytesPerMs {
-                    let t = tStart + Double(pos + (i & ~3)) / (Double(Pcm.bytesPerSecond) * rate)
-                    lock.lock(); _heard.append(t); lock.unlock()
+                    lock.lock(); clicks.append(pos + (i & ~3)); lock.unlock()
                 }
                 quiet = a.count - 1 - a.lastIndex(where: { $0 != 0 })!
             } else {
