@@ -1,4 +1,4 @@
-# Builds and tests the iPhone app on GitHub's Macs (an iPhone app can only be built on a Mac).
+# Builds and tests the iPhone app (an iPhone app can only be built on a Mac).
 # On every push it runs the core tests and builds the app; on main it also publishes an
 # unsigned .ipa on the Releases page. An unsigned app can't be installed as it is: it has to be
 # signed with your Apple ID first (see README, "iPhone").
@@ -13,21 +13,30 @@ permissions:
   contents: write
 
 jobs:
-  build:
-    runs-on: macos-15
+  # The core tests time fake speakers to a few ms. GitHub's macOS machines are virtual and wake a
+  # sleeping thread 30-75 ms late (measured), which real iPhones and Macs don't, so the tests run
+  # on Linux, where waits are accurate. The Mac job below still compiles them for Apple's platforms.
+  core-tests:
+    runs-on: ubuntu-24.04
+    container: swift:6.2.1-noble
     steps:
       - uses: actions/checkout@v4
-
-      - name: Timing probe (temporary)
-        run: |
-          swiftc -O ios/probe/probe.swift -o probe 2>/dev/null
-          ./probe
 
       - name: Core tests
         working-directory: ios/SpeakerBridgeCore
         run: |
           set -o pipefail
           swift test 2>&1 | tee test.log | grep -E "error:|Test Case .*failed|Executed [0-9]+ tests" | tail -40
+
+  build:
+    needs: core-tests
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compile the core and its tests for macOS
+        working-directory: ios/SpeakerBridgeCore
+        run: swift build --build-tests
 
       - name: Generate the Xcode project
         working-directory: ios
