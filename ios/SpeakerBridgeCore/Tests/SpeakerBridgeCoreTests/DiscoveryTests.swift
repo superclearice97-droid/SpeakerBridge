@@ -9,6 +9,12 @@ import Glibc
 private let dgram = Int32(SOCK_DGRAM.rawValue)
 #endif
 
+/// Outside the test class on purpose: inside an NSObject subclass on Apple platforms, "bind" means
+/// Cocoa's bind(_:to:withKeyPath:options:), not the socket call.
+private func bindSocket(_ fd: Int32, _ addr: UnsafePointer<sockaddr>) -> Int32 {
+    bind(fd, addr, socklen_t(MemoryLayout<sockaddr_in>.size))
+}
+
 final class DiscoveryTests: XCTestCase {
     /// A UDP "speaker" on 127.0.0.1 that answers an M-SEARCH with `location`. Returns its port.
     func fakeSsdp(location: String, received: Flag) -> (Int32, Int) {
@@ -16,7 +22,7 @@ final class DiscoveryTests: XCTestCase {
         var addr = sockaddr_in()
         addr.sin_family = sa_family_t(AF_INET)
         inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr)
-        _ = withUnsafePointer(to: &addr) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
+        _ = withUnsafePointer(to: &addr) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bindSocket(fd, $0) } }
         var len = socklen_t(MemoryLayout<sockaddr_in>.size)
         _ = withUnsafeMutablePointer(to: &addr) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &len) } }
         Thread {
