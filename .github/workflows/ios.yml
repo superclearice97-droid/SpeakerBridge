@@ -22,10 +22,6 @@ jobs:
         run: |
           swiftc -O ios/probe/probe.swift -o probe 2>/dev/null
           ./probe
-          echo "-- with 3 busy processes"
-          for i in 1 2 3; do (yes > /dev/null &) ; done
-          ./probe
-          pkill yes || true
 
       - name: Core tests
         working-directory: ios/SpeakerBridgeCore

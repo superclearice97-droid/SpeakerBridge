@@ -1,32 +1,31 @@
-// Temporary: measures thread timing on the CI machine (not part of the app).
+// Temporary: measures timed waits on the CI machine (not part of the app).
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#endif
 func now() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1e9 }
 func pct(_ a: [Double]) -> String {
     let s = a.sorted(); func p(_ q: Double) -> Int { Int((s[min(s.count - 1, Int(Double(s.count) * q))] * 1000).rounded()) }
     return "p50 \(p(0.5)) p90 \(p(0.9)) p99 \(p(0.99)) max \(p(1.0)) ms"
 }
-func sleeps(_ qos: QualityOfService?, _ label: String) {
+func measure(_ label: String, _ wait: @escaping (Double) -> Void) {
     let done = DispatchSemaphore(value: 0)
     var over: [Double] = []
-    let t = Thread { for _ in 0..<150 { let a = now(); Thread.sleep(forTimeInterval: 0.02); over.append(now() - a - 0.02) }; done.signal() }
-    if let qos { t.qualityOfService = qos }
-    t.start(); done.wait()
-    print("sleep 20 ms overshoot (\(label)): \(pct(over))")
-}
-func wakes(_ qos: QualityOfService?, _ label: String) {
-    let c = NSCondition(); var sent = 0.0, seq = 0, lat: [Double] = []
-    let done = DispatchSemaphore(value: 0)
-    let t = Thread {
-        var seen = 0
-        while seen < 150 { c.lock(); while seq == seen { c.wait() }; seen = seq; lat.append(now() - sent); c.unlock() }
-        done.signal()
-    }
-    if let qos { t.qualityOfService = qos }
-    t.start()
-    for _ in 0..<150 { Thread.sleep(forTimeInterval: 0.02); c.lock(); sent = now(); seq += 1; c.signal(); c.unlock() }
+    Thread { for _ in 0..<100 { let a = now(); wait(0.02); over.append(now() - a - 0.02) }; done.signal() }.start()
     done.wait()
-    print("condition wake latency (\(label)): \(pct(lat))")
+    print("20 ms wait overshoot, \(label): \(pct(over))")
 }
-print("cpus \(ProcessInfo.processInfo.activeProcessorCount)")
-sleeps(nil, "default"); sleeps(.userInteractive, "userInteractive")
-wakes(nil, "default"); wakes(.userInteractive, "userInteractive")
+measure("Thread.sleep") { Thread.sleep(forTimeInterval: $0) }
+measure("usleep") { usleep(UInt32($0 * 1e6)) }
+let c = NSCondition()
+measure("NSCondition.wait(until:)") { s in c.lock(); _ = c.wait(until: Date().addingTimeInterval(s)); c.unlock() }
+let sem = DispatchSemaphore(value: 0)
+measure("DispatchSemaphore.wait(timeout:)") { _ = sem.wait(timeout: .now() + $0) }
+measure("DispatchSemaphore.wait(wallTimeout:)") { _ = sem.wait(wallTimeout: .now() + $0) }
+#if canImport(Darwin)
+var tb = mach_timebase_info_data_t(); mach_timebase_info(&tb)
+measure("mach_wait_until") { s in
+    let ticks = UInt64(s * 1e9) * UInt64(tb.denom) / UInt64(tb.numer)
+    mach_wait_until(mach_absolute_time() + ticks)
+}
+#endif
